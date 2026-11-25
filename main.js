@@ -229,7 +229,7 @@ class Scene {
         };
 
         this.program = gpu.createProgram(vertShaderSrc, fragShaderSrc, {
-            cullMode: 'back',
+            cullMode: 'none',
             buffers: [
                 {
                     arrayStride: 4 * 4,

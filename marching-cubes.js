@@ -62,23 +62,6 @@ const cases = [
     [],
 ];
 
-/*
- * Cube corner bits (b) and edge indices (e), y up and z into the page:
- *
- *            b7 +------ e6 ------+ b6
- *              /|               /|
- *            e7 e11           e5 e10
- *            /  |             /  |
- *       b4 +------ e4 ------+ b5 |
- *          |    |           |    |
- *          | b3 +------ e2 -|----+ b2
- *         e8   /           e9   /
- *          | e3             | e1
- *          |/               |/
- *       b0 +------ e0 ------+ b1
- *
- * case = b0 + 2*b1 + ... + 128*b7
- */
 const corners = [
     [0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1],
     [0, 1, 0], [1, 1, 0], [1, 1, 1], [0, 1, 1],
@@ -89,68 +72,45 @@ const edges = [
     [0, 4], [1, 5], [2, 6], [3, 7],
 ];
 const faces = [
-    [0, 1, 2, 3],
-    [4, 5, 6, 7],
-    [0, 1, 5, 4],
-    [3, 2, 6, 7],
-    [0, 3, 7, 4],
-    [1, 2, 6, 5],
+    { corners: [0, 1, 2, 3], edges: [0, 1, 2, 3] },
+    { corners: [4, 5, 6, 7], edges: [4, 5, 6, 7] },
+    { corners: [0, 1, 5, 4], edges: [0, 9, 4, 8] },
+    { corners: [3, 2, 6, 7], edges: [2, 10, 6, 11] },
+    { corners: [0, 3, 7, 4], edges: [3, 11, 7, 8] },
+    { corners: [1, 2, 6, 5], edges: [1, 10, 5, 9] },
 ];
-
-function findEdge(a, b) {
-    return edges.findIndex(([p, q]) => (p === a && q === b) || (p === b && q === a));
-}
 
 function createTriangleTable() {
     const table = [];
 
     for (let mask = 0; mask < 256; mask++) {
-        const neighbors = new Map();
-
-        for (const [c0, c1, c2, c3] of faces) {
-            const squareEdges = [
-                findEdge(c0, c1), findEdge(c1, c2), findEdge(c3, c2), findEdge(c0, c3),
-            ];
-            const squareCase = [c0, c1, c2, c3].reduce(
-                (value, corner, bit) => value + (((mask >> corner) & 1) << bit), 0);
-
+        const segments = [];
+        for (const face of faces) {
+            let squareCase = 0;
+            for (let bit = 0; bit < 4; bit++) {
+                if ((mask >> face.corners[bit]) & 1) {
+                    squareCase += 1 << bit;
+                }
+            }
             for (const [a, b] of cases[squareCase]) {
-                const p = squareEdges[a];
-                const q = squareEdges[b];
-                if (!neighbors.has(p)) neighbors.set(p, []);
-                if (!neighbors.has(q)) neighbors.set(q, []);
-                neighbors.get(p).push(q);
-                neighbors.get(q).push(p);
+                segments.push([face.edges[a], face.edges[b]]);
             }
         }
 
         const triangles = [];
-        const visited = new Set();
-
-        for (const start of neighbors.keys()) {
-            if (visited.has(start)) {
-                continue;
+        while (segments.length > 0) {
+            const loop = segments.pop();
+            while (loop[0] !== loop[loop.length - 1]) {
+                const last = loop[loop.length - 1];
+                const s = segments.findIndex(([a, b]) => a === last || b === last);
+                const [a, b] = segments.splice(s, 1)[0];
+                loop.push(a === last ? b : a);
             }
-
-            const loop = [start];
-            visited.add(start);
-            let previous = start;
-            let current = neighbors.get(start)[0];
-
-            while (current !== start) {
-                loop.push(current);
-                visited.add(current);
-                const [n0, n1] = neighbors.get(current);
-                const next = n0 === previous ? n1 : n0;
-                previous = current;
-                current = next;
-            }
-
+            loop.pop();
             for (let i = 1; i < loop.length - 1; i++) {
                 triangles.push(loop[0], loop[i], loop[i + 1]);
             }
         }
-
         table.push(triangles);
     }
 
@@ -159,58 +119,34 @@ function createTriangleTable() {
 
 const triTable = createTriangleTable();
 
-function gradient(field, x, y, z, h) {
+function gradient(field, [x, y, z]) {
+    const h = 1e-4;
     const g = [
         field(x + h, y, z) - field(x - h, y, z),
         field(x, y + h, z) - field(x, y - h, z),
         field(x, y, z + h) - field(x, y, z - h),
     ];
-    const length = Math.hypot(...g) || 1;
+    const length = Math.hypot(...g);
     return g.map((value) => value / length);
 }
 
-/**
- * Sample field(x, y, z) = 0 and return independent triangles as packed
- * x, y, z, w positions with x, y, z, 0 normals given by the field gradient.
- * Resolution is a cell count, either one integer or [columns, rows, layers].
- */
-export function marchingCubes(field, bounds = {}, resolution = 64) {
-    const {
-        minX = -2, maxX = 2, minY = -2, maxY = 2, minZ = -2, maxZ = 2,
-    } = bounds;
-    const [columns, rows, layers] = Array.isArray(resolution)
-        ? resolution
-        : [resolution, resolution, resolution];
-    if (typeof field !== 'function') {
-        throw new TypeError('The implicit field must be a function.');
-    }
-    if (![minX, maxX, minY, maxY, minZ, maxZ].every(Number.isFinite)
-        || minX >= maxX || minY >= maxY || minZ >= maxZ) {
-        throw new RangeError('Bounds must be finite and strictly increasing.');
-    }
-    if (![columns, rows, layers].every((value) => Number.isSafeInteger(value) && value > 0)) {
-        throw new RangeError('Grid resolution must contain positive integers.');
-    }
-
+export function marchingCubes(field, bounds, [columns, rows, layers]) {
+    const { minX, maxX, minY, maxY, minZ, maxZ } = bounds;
     const dx = (maxX - minX) / columns;
     const dy = (maxY - minY) / rows;
     const dz = (maxZ - minZ) / layers;
     const sizeX = columns + 1;
     const sizeY = rows + 1;
+
     const samples = new Float64Array(sizeX * sizeY * (layers + 1));
     for (let k = 0; k <= layers; k++) {
         for (let i = 0; i <= rows; i++) {
             for (let j = 0; j <= columns; j++) {
-                const value = field(minX + j * dx, minY + i * dy, minZ + k * dz);
-                if (!Number.isFinite(value)) {
-                    throw new RangeError('The implicit field must return finite numbers at every grid vertex.');
-                }
-                samples[(k * sizeY + i) * sizeX + j] = value;
+                samples[(k * sizeY + i) * sizeX + j] = field(minX + j * dx, minY + i * dy, minZ + k * dz);
             }
         }
     }
 
-    const h = 1e-4;
     const positions = [];
     const normals = [];
     for (let k = 0; k < layers; k++) {
@@ -224,46 +160,18 @@ export function marchingCubes(field, bounds = {}, resolution = 64) {
                         mask += 1 << corner;
                     }
                 }
-                const triangles = triTable[mask];
-                if (triangles.length === 0) {
+                if (triTable[mask].length === 0) {
                     continue;
                 }
 
-                const x = minX + j * dx;
-                const y = minY + i * dy;
-                const z = minZ + k * dz;
-                const points = corners.map(([cx, cy, cz]) => [x + cx * dx, y + cy * dy, z + cz * dz]);
-                const intersections = edges.map(([a, b]) => {
-                    if ((values[a] >= 0) === (values[b] >= 0)) {
-                        return null;
-                    }
-                    const scale = Math.max(Math.abs(values[a]), Math.abs(values[b]));
-                    const va = values[a] / scale;
-                    const vb = values[b] / scale;
-                    const t = va / (va - vb);
-                    return points[a].map((value, c) => value + t * (points[b][c] - value));
-                });
-
-                for (let t = 0; t < triangles.length; t += 3) {
-                    let [a, b, c] = triangles.slice(t, t + 3).map((edge) => intersections[edge]);
-                    const [na, nb, nc] = [a, b, c].map((p) => gradient(field, ...p, h));
-
-                    const ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-                    const ac = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-                    const n = [
-                        ab[1] * ac[2] - ab[2] * ac[1],
-                        ab[2] * ac[0] - ab[0] * ac[2],
-                        ab[0] * ac[1] - ab[1] * ac[0],
-                    ];
-                    const sum = [0, 1, 2].map((d) => na[d] + nb[d] + nc[d]);
-                    const vertices = n[0] * sum[0] + n[1] * sum[1] + n[2] * sum[2] < 0
-                        ? [[a, na], [c, nc], [b, nb]]
-                        : [[a, na], [b, nb], [c, nc]];
-
-                    for (const [p, normal] of vertices) {
-                        positions.push(...p, 1);
-                        normals.push(...normal, 0);
-                    }
+                const points = corners.map(([cx, cy, cz]) =>
+                    [minX + (j + cx) * dx, minY + (i + cy) * dy, minZ + (k + cz) * dz]);
+                for (const edge of triTable[mask]) {
+                    const [a, b] = edges[edge];
+                    const t = values[a] / (values[a] - values[b]);
+                    const p = points[a].map((value, c) => value + t * (points[b][c] - value));
+                    positions.push(...p, 1);
+                    normals.push(...gradient(field, p), 0);
                 }
             }
         }
