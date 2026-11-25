@@ -62,8 +62,9 @@ function createTableGeometry() {
 }
 
 class ImplicitMesh {
-    constructor(gpu, program, geometry, color) {
+    constructor(gpu, program, geometry, color, material) {
         this.program = program;
+        this.material = material;
         const vertexCount = geometry.positions.length / 4;
         const colors = new Float32Array(4 * vertexCount);
         for (let i = 0; i < vertexCount; i++) {
@@ -90,10 +91,10 @@ class ImplicitMesh {
         this.uniform.data.set(normalMatrix, 48);
         this.uniform.data.set(light.positions[0], 64);
         this.uniform.data.set(light.positions[1], 68);
-        this.uniform.data.set(light.ambient, 72);
-        this.uniform.data.set(light.diffuse, 76);
-        this.uniform.data.set(light.specular, 80);
-        this.uniform.data.set(light.params, 84);
+        this.uniform.data.set(this.material.ambient, 72);
+        this.uniform.data.set(this.material.diffuse, 76);
+        this.uniform.data.set(this.material.specular, 80);
+        this.uniform.data.set(this.material.params, 84);
     }
 
     draw(gpu, view, projection, light) {
@@ -106,8 +107,9 @@ class ImplicitMesh {
 }
 
 class TexturedMesh {
-    constructor(gpu, program, geometry, texture) {
+    constructor(gpu, program, geometry, texture, material) {
         this.program = program;
+        this.material = material;
         this.shape = gpu.createShape({
             buffers: [geometry.positions, geometry.uvs, geometry.normals],
             indices: geometry.indices,
@@ -146,10 +148,10 @@ class TexturedMesh {
         this.uniform.data.set(normalMatrix, 48);
         this.uniform.data.set(light.positions[0], 64);
         this.uniform.data.set(light.positions[1], 68);
-        this.uniform.data.set(light.ambient, 72);
-        this.uniform.data.set(light.diffuse, 76);
-        this.uniform.data.set(light.specular, 80);
-        this.uniform.data.set(light.params, 84);
+        this.uniform.data.set(this.material.ambient, 72);
+        this.uniform.data.set(this.material.diffuse, 76);
+        this.uniform.data.set(this.material.specular, 80);
+        this.uniform.data.set(this.material.params, 84);
     }
 
     draw(gpu, view, projection, light) {
@@ -162,8 +164,9 @@ class TexturedMesh {
 }
 
 class Mesh {
-    constructor(gpu, program, position, scale, coords, indices, color) {
+    constructor(gpu, program, position, scale, coords, indices, color, material) {
         this.position = position;
+        this.material = material;
         this.scale = scale;
         this.program = program;
 
@@ -224,10 +227,10 @@ class Mesh {
         this.uniform.data.set(normalMatrix, 48);
         this.uniform.data.set(light.positions[0], 64);
         this.uniform.data.set(light.positions[1], 68);
-        this.uniform.data.set(light.ambient, 72);
-        this.uniform.data.set(light.diffuse, 76);
-        this.uniform.data.set(light.specular, 80);
-        this.uniform.data.set(light.params, 84);
+        this.uniform.data.set(this.material.ambient, 72);
+        this.uniform.data.set(this.material.diffuse, 76);
+        this.uniform.data.set(this.material.specular, 80);
+        this.uniform.data.set(this.material.params, 84);
     }
 
     draw(gpu, view, projection, light) {
@@ -253,10 +256,27 @@ class Scene {
                 [-3, 5, 4, 1],
                 [4, 4, -3, 1],
             ],
-            ambient: [1, 1, 1, 0.25],
-            diffuse: [1, 1, 1, 0.5],
-            specular: [1, 1, 1, 0.2],
-            params: [48, 0, 0, 0],
+        };
+
+        this.materials = {
+            floor: {
+                ambient: [1, 1, 1, 0.3],
+                diffuse: [1, 1, 1, 0.55],
+                specular: [1, 1, 1, 0.05],
+                params: [16, 0, 0, 0],
+            },
+            table: {
+                ambient: [1, 1, 1, 0.25],
+                diffuse: [1, 1, 1, 0.5],
+                specular: [1, 1, 1, 0.15],
+                params: [32, 0, 0, 0],
+            },
+            bunny: {
+                ambient: [1, 1, 1, 0.25],
+                diffuse: [1, 1, 1, 0.5],
+                specular: [1, 1, 1, 0.1],
+                params: [24, 0, 0, 0],
+            },
         };
 
         this.program = gpu.createProgram(vertShaderSrc, fragShaderSrc, {
@@ -296,9 +316,12 @@ class Scene {
         });
 
         this.meshes = [
-            new TexturedMesh(gpu, this.textureProgram, createFloorGeometry(), texture),
-            new ImplicitMesh(gpu, this.program, createTableGeometry(), [0.3, 0.5, 0.9, 1]),
-            new Mesh(gpu, this.program, [0, 1.6, 0], 8, coords, indices, [0.95, 0.92, 0.82, 1]),
+            new TexturedMesh(gpu, this.textureProgram, createFloorGeometry(), texture,
+                this.materials.floor),
+            new ImplicitMesh(gpu, this.program, createTableGeometry(), [0.3, 0.5, 0.9, 1],
+                this.materials.table),
+            new Mesh(gpu, this.program, [0, 1.6, 0], 8, coords, indices, [0.95, 0.92, 0.82, 1],
+                this.materials.bunny),
         ];
     }
 
