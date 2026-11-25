@@ -7,14 +7,12 @@ import {
     createLookAtMat4,
     createNormalMat4,
     createPerspectiveMat4,
-    createRotationYMat4,
     createTranslationMat4,
     multiplyMat4,
 } from './lib/utils.js';
 
 class Mesh {
     constructor(gpu, program, position, coords, indices, color) {
-        this.angle = 2.4;
         this.position = position;
         this.program = program;
         this.heds = new HalfEdgeDS();
@@ -33,10 +31,7 @@ class Mesh {
     }
 
     createModelMatrix() {
-        this.angle += 0.005;
-        const rotate = createRotationYMat4(this.angle);
-        const translate = createTranslationMat4(...this.position);
-        return multiplyMat4(translate, rotate);
+        return createTranslationMat4(...this.position);
     }
 
     updateUniform(model, view, projection, light) {
@@ -121,7 +116,9 @@ class Scene {
 
 class Main {
     async init() {
-        this.gpu = await WebGPU.createCanvas('#glcanvas', 1024, 768);
+        this.gpu = await WebGPU.createCanvas('#glcanvas', 1024, 768, {
+            clearColor: { r: 0.2, g: 0.2, b: 0.21, a: 1 },
+        });
         const { coords, indices } = await loadMesh(new URL('./spot.mesh', import.meta.url));
         this.scene = new Scene(this.gpu, coords, indices);
     }
