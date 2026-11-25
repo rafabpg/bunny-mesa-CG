@@ -1,5 +1,7 @@
 import vertShaderSrc from './illumination.vert.js';
 import fragShaderSrc from './illumination.frag.js';
+import textureVertShaderSrc from './texture.vert.js';
+import textureFragShaderSrc from './texture.frag.js';
 import WebGPU from './lib/webgpu.js';
 import { HalfEdgeDS } from './lib/half-edge.js';
 import { loadMesh } from './load-mesh.js';
@@ -10,6 +12,99 @@ import {
     createTranslationMat4,
     multiplyMat4,
 } from './lib/utils.js';
+
+function createFloorGeometry() {
+    const half = 15;
+    const repeat = 5;
+
+    const corners = [
+        [-half, 0, half],
+        [half, 0, half],
+        [half, 0, -half],
+        [-half, 0, -half],
+    ];
+
+    const uvs = [
+        [0, repeat],
+        [repeat, repeat],
+        [repeat, 0],
+        [0, 0],
+    ];
+
+    const positions = [];
+    const texCoords = [];
+    const normals = [];
+
+    for (let i = 0; i < 4; i++) {
+        positions.push(...corners[i], 1);
+        texCoords.push(...uvs[i]);
+        normals.push(0, 1, 0, 0);
+    }
+
+    return {
+        positions,
+        uvs: texCoords,
+        normals,
+        indices: [0, 1, 2, 0, 2, 3],
+        vertexCount: 4,
+    };
+}
+
+class TexturedMesh {
+    constructor(gpu, program, geometry, texture) {
+        this.program = program;
+        this.shape = gpu.createShape({
+            buffers: [geometry.positions, geometry.uvs, geometry.normals],
+            indices: geometry.indices,
+            indexFormat: 'uint32',
+            vertexCount: geometry.vertexCount,
+        });
+
+        this.uniform = {
+            data: new Float32Array(88),
+            buffer: gpu.createUniformBuffer(new Float32Array(88)),
+        };
+        this.sampler = gpu.createSampler({
+            addressModeU: 'repeat',
+            addressModeV: 'repeat',
+            magFilter: 'linear',
+            minFilter: 'linear',
+        });
+        this.bindGroup = gpu.createBindGroup(program, [
+            { binding: 0, resource: { buffer: this.uniform.buffer } },
+            { binding: 1, resource: this.sampler },
+            { binding: 2, resource: texture.createView() },
+        ]);
+    }
+
+    createModelMatrix() {
+        return createTranslationMat4(0, 0, 0);
+    }
+
+    updateUniform(model, view, projection, light) {
+        const modelView = multiplyMat4(view, model);
+        const normalMatrix = createNormalMat4(modelView);
+
+        this.uniform.data.set(model, 0);
+        this.uniform.data.set(view, 16);
+        this.uniform.data.set(projection, 32);
+        this.uniform.data.set(normalMatrix, 48);
+        this.uniform.data.set(light.positions[0], 64);
+        this.uniform.data.set(light.positions[1], 68);
+        this.uniform.data.set(light.ambient, 72);
+        this.uniform.data.set(light.diffuse, 76);
+        this.uniform.data.set(light.specular, 80);
+        this.uniform.data.set(light.params, 84);
+    }
+
+    draw(gpu, view, projection, light) {
+        const model = this.createModelMatrix();
+
+        this.updateUniform(model, view, projection, light);
+        gpu.writeBuffer(this.uniform.buffer, this.uniform.data);
+        gpu.draw(this.program, this.shape, [this.bindGroup]);
+    }
+}
 
 class Mesh {
     constructor(gpu, program, position, coords, indices, color) {
@@ -60,7 +155,7 @@ class Mesh {
 }
 
 class Scene {
-    constructor(gpu, coords, indices) {
+    constructor(gpu, coords, indices, texture) {
         this.distance = 6.5;
         gpu.canvas.addEventListener('wheel', (event) => {
             event.preventDefault();
@@ -97,7 +192,26 @@ class Scene {
             ],
         });
 
+        this.textureProgram = gpu.createProgram(textureVertShaderSrc, textureFragShaderSrc, {
+            cullMode: 'back',
+            buffers: [
+                {
+                    arrayStride: 4 * 4,
+                    attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x4' }],
+                },
+                {
+                    arrayStride: 2 * 4,
+                    attributes: [{ shaderLocation: 1, offset: 0, format: 'float32x2' }],
+                },
+                {
+                    arrayStride: 4 * 4,
+                    attributes: [{ shaderLocation: 2, offset: 0, format: 'float32x4' }],
+                },
+            ],
+        });
+
         this.meshes = [
+            new TexturedMesh(gpu, this.textureProgram, createFloorGeometry(), texture),
             new Mesh(gpu, this.program, [0, 0, 0], coords, indices, [0.08, 0.65, 0.7, 1]),
         ];
     }
@@ -131,8 +245,11 @@ class Main {
         this.gpu = await WebGPU.createCanvas('#glcanvas', 1024, 768, {
             clearColor: { r: 0.2, g: 0.2, b: 0.21, a: 1 },
         });
-        const { coords, indices } = await loadMesh(new URL('./spot.mesh', import.meta.url));
-        this.scene = new Scene(this.gpu, coords, indices);
+        const [{ coords, indices }, texture] = await Promise.all([
+            loadMesh(new URL('./spot.mesh', import.meta.url)),
+            this.gpu.createTextureFromImage(new URL('./Tiles074_1K-JPG_Color.jpg', import.meta.url)),
+        ]);
+        this.scene = new Scene(this.gpu, coords, indices, texture);
     }
 
     draw() {
