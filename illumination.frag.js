@@ -31,8 +31,8 @@ fn main(
     let lightDir = normalize(viewLightPosition.xyz - viewPosition);
 
     let diffuseFactor = max(0.0, dot(lightDir, normal));
-    let halfVector = normalize(lightDir + cameraDir);
-    let specularFactor = pow(max(0.0, dot(halfVector, normal)), uniforms.lightParams.x);
+    let reflectDir = reflect(-lightDir, normal);
+    let specularFactor = pow(max(0.0, dot(reflectDir, cameraDir)), uniforms.lightParams.x);
 
     let diffuseColor = diffuseFactor * uniforms.diffuse.a * uniforms.diffuse.rgb * color.rgb;
     let specularColor = select(vec3f(0.0),
