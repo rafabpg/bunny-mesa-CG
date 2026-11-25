@@ -4,12 +4,13 @@ import textureVertShaderSrc from './texture.vert.js';
 import textureFragShaderSrc from './texture.frag.js';
 import WebGPU from './lib/webgpu.js';
 import { HalfEdgeDS } from './lib/half-edge.js';
-import { loadMesh } from './load-mesh.js';
+import { loadPly } from './load-ply.js';
 import { marchingCubes } from './marching-cubes.js';
 import {
     createLookAtMat4,
     createNormalMat4,
     createPerspectiveMat4,
+    createScaleMat4,
     createTranslationMat4,
     multiplyMat4,
 } from './lib/utils.js';
@@ -161,9 +162,18 @@ class TexturedMesh {
 }
 
 class Mesh {
-    constructor(gpu, program, position, coords, indices, color) {
+    constructor(gpu, program, position, scale, coords, indices, color) {
         this.position = position;
+        this.scale = scale;
         this.program = program;
+
+        const bounds = this.computeBounds(coords);
+        this.base = [
+            (bounds.min[0] + bounds.max[0]) / 2,
+            bounds.min[1],
+            (bounds.min[2] + bounds.max[2]) / 2,
+        ];
+
         this.heds = new HalfEdgeDS();
         this.heds.build(coords, indices);
         for (const vertex of this.heds.vertices) {
@@ -179,8 +189,29 @@ class Mesh {
         this.uniform = gpu.createUniform(program, new Float32Array(88));
     }
 
+    computeBounds(positions) {
+        const min = [Infinity, Infinity, Infinity];
+        const max = [-Infinity, -Infinity, -Infinity];
+
+        for (let i = 0; i < positions.length; i += 4) {
+            for (let c = 0; c < 3; c++) {
+                min[c] = Math.min(min[c], positions[i + c]);
+                max[c] = Math.max(max[c], positions[i + c]);
+            }
+        }
+
+        return { min, max };
+    }
+
     createModelMatrix() {
-        return createTranslationMat4(...this.position);
+        const base = createTranslationMat4(-this.base[0], -this.base[1], -this.base[2]);
+        const scale = createScaleMat4(this.scale, this.scale, this.scale);
+        const translate = createTranslationMat4(...this.position);
+
+        let model = base;
+        model = multiplyMat4(scale, model);
+
+        return multiplyMat4(translate, model);
     }
 
     updateUniform(model, view, projection, light) {
@@ -267,7 +298,7 @@ class Scene {
         this.meshes = [
             new TexturedMesh(gpu, this.textureProgram, createFloorGeometry(), texture),
             new ImplicitMesh(gpu, this.program, createTableGeometry(), [0.3, 0.5, 0.9, 1]),
-            new Mesh(gpu, this.program, [0, 2.1, 0], coords, indices, [0.08, 0.65, 0.7, 1]),
+            new Mesh(gpu, this.program, [0, 1.6, 0], 8, coords, indices, [0.95, 0.92, 0.82, 1]),
         ];
     }
 
@@ -301,7 +332,7 @@ class Main {
             clearColor: { r: 0.2, g: 0.2, b: 0.21, a: 1 },
         });
         const [{ coords, indices }, texture] = await Promise.all([
-            loadMesh(new URL('./spot.mesh', import.meta.url)),
+            loadPly(new URL('./bun_zipper.ply', import.meta.url)),
             this.gpu.createTextureFromImage(new URL('./Tiles074_1K-JPG_Color.jpg', import.meta.url)),
         ]);
         this.scene = new Scene(this.gpu, coords, indices, texture);
