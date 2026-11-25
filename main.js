@@ -60,6 +60,13 @@ class Mesh {
 
 class Scene {
     constructor(gpu, coords, indices) {
+        this.distance = 6.5;
+        gpu.canvas.addEventListener('wheel', (event) => {
+            event.preventDefault();
+            this.distance *= Math.exp(event.deltaY * 0.001);
+            this.distance = Math.min(15, Math.max(3, this.distance));
+        }, { passive: false });
+
         this.light = {
             position: [-2, 3, 4, 1],
             ambient: [1, 1, 1, 0.25],
@@ -92,8 +99,9 @@ class Scene {
     }
 
     createViewMatrix() {
-        const eye = [0, 1.2, 4];
-        const at = [0, 0, 0];
+        const at = [0, 1.4, 0];
+        const direction = [0.3, 0.4, 0.866];
+        const eye = at.map((c, i) => c + this.distance * direction[i]);
         const up = [0, 1, 0];
 
         return createLookAtMat4(eye, at, up, true);
@@ -101,7 +109,7 @@ class Scene {
 
     createProjectionMatrix() {
         const aspect = 1024 / 768;
-        return createPerspectiveMat4(Math.PI / 4, aspect, 0.1, 20);
+        return createPerspectiveMat4(Math.PI / 4, aspect, 0.1, 100);
     }
 
     draw(gpu) {
