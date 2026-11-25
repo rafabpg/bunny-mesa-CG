@@ -27,7 +27,7 @@ class Mesh {
             indexFormat: 'uint32',
             vertexCount: this.heds.vertices.length,
         });
-        this.uniform = gpu.createUniform(program, new Float32Array(84));
+        this.uniform = gpu.createUniform(program, new Float32Array(88));
     }
 
     createModelMatrix() {
@@ -42,11 +42,12 @@ class Mesh {
         this.uniform.data.set(view, 16);
         this.uniform.data.set(projection, 32);
         this.uniform.data.set(normalMatrix, 48);
-        this.uniform.data.set(light.position, 64);
-        this.uniform.data.set(light.ambient, 68);
-        this.uniform.data.set(light.diffuse, 72);
-        this.uniform.data.set(light.specular, 76);
-        this.uniform.data.set(light.params, 80);
+        this.uniform.data.set(light.positions[0], 64);
+        this.uniform.data.set(light.positions[1], 68);
+        this.uniform.data.set(light.ambient, 72);
+        this.uniform.data.set(light.diffuse, 76);
+        this.uniform.data.set(light.specular, 80);
+        this.uniform.data.set(light.params, 84);
     }
 
     draw(gpu, view, projection, light) {
@@ -68,9 +69,12 @@ class Scene {
         }, { passive: false });
 
         this.light = {
-            position: [-2, 3, 4, 1],
+            positions: [
+                [-3, 5, 4, 1],
+                [4, 4, -3, 1],
+            ],
             ambient: [1, 1, 1, 0.25],
-            diffuse: [1, 1, 1, 0.75],
+            diffuse: [1, 1, 1, 0.5],
             specular: [1, 1, 1, 0.2],
             params: [48, 0, 0, 0],
         };

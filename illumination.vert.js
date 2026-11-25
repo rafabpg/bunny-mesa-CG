@@ -4,7 +4,7 @@ struct Uniforms {
   view : mat4x4f,
   projection : mat4x4f,
   normalMatrix : mat4x4f,
-  lightPosition : vec4f,
+  lightPositions : array<vec4f, 2>,
   ambient : vec4f,
   diffuse : vec4f,
   specular : vec4f,
