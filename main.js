@@ -5,6 +5,7 @@ import textureFragShaderSrc from './texture.frag.js';
 import WebGPU from './lib/webgpu.js';
 import { HalfEdgeDS } from './lib/half-edge.js';
 import { loadMesh } from './load-mesh.js';
+import { marchingCubes } from './marching-cubes.js';
 import {
     createLookAtMat4,
     createNormalMat4,
@@ -48,6 +49,59 @@ function createFloorGeometry() {
         indices: [0, 1, 2, 0, 2, 3],
         vertexCount: 4,
     };
+}
+
+function tableField(x, y, z) {
+    return Math.max(x * x + z * z - 0.36 - 2.5 * (y - 0.8) ** 2, -y, y - 1.6);
+}
+
+function createTableGeometry() {
+    const bounds = { minX: -1.6, maxX: 1.6, minY: -0.2, maxY: 1.8, minZ: -1.6, maxZ: 1.6 };
+    return marchingCubes(tableField, bounds, [128, 80, 128]);
+}
+
+class ImplicitMesh {
+    constructor(gpu, program, geometry, color) {
+        this.program = program;
+        const vertexCount = geometry.positions.length / 4;
+        const colors = new Float32Array(4 * vertexCount);
+        for (let i = 0; i < vertexCount; i++) {
+            colors.set(color, 4 * i);
+        }
+        this.shape = gpu.createShape({
+            buffers: [geometry.positions, colors, geometry.normals],
+            vertexCount,
+        });
+        this.uniform = gpu.createUniform(program, new Float32Array(88));
+    }
+
+    createModelMatrix() {
+        return createTranslationMat4(0, 0, 0);
+    }
+
+    updateUniform(model, view, projection, light) {
+        const modelView = multiplyMat4(view, model);
+        const normalMatrix = createNormalMat4(modelView);
+
+        this.uniform.data.set(model, 0);
+        this.uniform.data.set(view, 16);
+        this.uniform.data.set(projection, 32);
+        this.uniform.data.set(normalMatrix, 48);
+        this.uniform.data.set(light.positions[0], 64);
+        this.uniform.data.set(light.positions[1], 68);
+        this.uniform.data.set(light.ambient, 72);
+        this.uniform.data.set(light.diffuse, 76);
+        this.uniform.data.set(light.specular, 80);
+        this.uniform.data.set(light.params, 84);
+    }
+
+    draw(gpu, view, projection, light) {
+        const model = this.createModelMatrix();
+
+        this.updateUniform(model, view, projection, light);
+        gpu.writeBuffer(this.uniform.buffer, this.uniform.data);
+        gpu.draw(this.program, this.shape, [this.uniform.bindGroup]);
+    }
 }
 
 class TexturedMesh {
@@ -212,7 +266,8 @@ class Scene {
 
         this.meshes = [
             new TexturedMesh(gpu, this.textureProgram, createFloorGeometry(), texture),
-            new Mesh(gpu, this.program, [0, 0, 0], coords, indices, [0.08, 0.65, 0.7, 1]),
+            new ImplicitMesh(gpu, this.program, createTableGeometry(), [0.3, 0.5, 0.9, 1]),
+            new Mesh(gpu, this.program, [0, 2.1, 0], coords, indices, [0.08, 0.65, 0.7, 1]),
         ];
     }
 
