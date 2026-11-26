@@ -16,8 +16,8 @@ import {
 } from './lib/utils.js';
 
 function createFloorGeometry() {
-    const half = 15;
-    const repeat = 5;
+    const half = 9;
+    const repeat = 2;
 
     const corners = [
         [-half, 0, half],
@@ -326,8 +326,8 @@ class Scene {
     }
 
     createViewMatrix() {
-        const at = [0, 1.4, 0];
-        const direction = [0.3, 0.4, 0.866];
+        const at = [0, 1.1, 0];
+        const direction = [0.15, 0.32, 0.9355];
         const eye = at.map((c, i) => c + this.distance * direction[i]);
         const up = [0, 1, 0];
 
