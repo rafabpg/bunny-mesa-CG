@@ -248,7 +248,7 @@ class Scene {
         gpu.canvas.addEventListener('wheel', (event) => {
             event.preventDefault();
             this.distance *= Math.exp(event.deltaY * 0.001);
-            this.distance = Math.min(15, Math.max(3, this.distance));
+            this.distance = Math.min(15, Math.max(4, this.distance));
         }, { passive: false });
 
         this.light = {
@@ -326,7 +326,7 @@ class Scene {
     }
 
     createViewMatrix() {
-        const at = [0, 1.1, 0];
+        const at = [0, 1.6, 0];
         const direction = [0.15, 0.32, 0.9355];
         const eye = at.map((c, i) => c + this.distance * direction[i]);
         const up = [0, 1, 0];
